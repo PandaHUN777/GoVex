@@ -149,6 +149,46 @@ export component App() {
 	}
 }
 
+func TestEnsureGoModVersions(t *testing.T) {
+	for _, tc := range []struct {
+		name, rootMod, want string
+	}{
+		{"no root module", "", "1.22"},
+		{"no Go directive", "module fixture\n", "1.22"},
+		{"minimum Go", "module fixture\n\ngo 1.22\n", "1.22"},
+		{"newer Go", "module fixture\n\ngo\t1.24.2 // project version\ntoolchain go1.27.3\n", "1.24.2"},
+		{"older Go requires the SDK minimum", "module fixture\n\ngo 1.21.9\n", "1.22"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if tc.rootMod != "" {
+				if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte(tc.rootMod), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			b, err := NewBuilder(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			b.ForceEmbeddedSDK = true
+			if err := b.EnsureGoMod(); err != nil {
+				t.Fatal(err)
+			}
+			for _, m := range []struct{ path, want string }{
+				{"go.mod", tc.want}, {"_sdk/go.mod", "1.22"},
+			} {
+				got, err := os.ReadFile(filepath.Join(b.WorkDir, m.path))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !strings.Contains(string(got), "\ngo "+m.want+"\n") || strings.Contains(string(got), "toolchain ") {
+					t.Errorf("%s: want go %s and no toolchain directive; got:\n%s", m.path, m.want, got)
+				}
+			}
+		})
+	}
+}
+
 func TestRenderErrorOverlayHTML(t *testing.T) {
 	htmlOut := RenderErrorOverlayHTML("Go Build Error", "core/App.gox:7: undefined: <script>bad</script>")
 	if !strings.Contains(htmlOut, "Go Build Error") {

@@ -131,6 +131,9 @@ go run ./cmd/govex build examples/hello -o dist/hello
 
 ### Anatomy of a multi-file app
 
+The generated `.gox/go.mod` keeps the root module's Go version, with Go 1.22 as the minimum.
+Without a root Go version, it uses Go 1.22. The bundled SDK's own module always uses that minimum.
+
 ```text
 my-app/
 ├── _mod.gox            # module map (root, ui, services)
